@@ -1,0 +1,8 @@
+<?php require __DIR__.'/includes/bootstrap.php';header('Content-Type: application/json; charset=utf-8');
+function json_out(array $data,int $status=200): never {http_response_code($status);echo json_encode($data,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES);exit;}
+if($_SERVER['REQUEST_METHOD']==='GET'){$rows=$pdo->query('SELECT id,title,content,created_at,duration FROM events ORDER BY created_at DESC,id DESC')->fetchAll();json_out(['success'=>true,'events'=>$rows,'count'=>count($rows)]);}
+$user=current_user($pdo);if(!$user)json_out(['success'=>false,'error'=>'Требуется вход.'],401);if($user['role']!=='admin')json_out(['success'=>false,'error'=>'Недостаточно прав.'],403);
+$payload=json_decode(file_get_contents('php://input'),true);if(!is_array($payload))$payload=$_POST;$token=$payload['csrf']??'';if(!is_string($token)||!hash_equals($_SESSION['csrf']??'',$token))json_out(['success'=>false,'error'=>'Ошибка CSRF.'],403);
+if($_SERVER['REQUEST_METHOD']==='POST') {[$errors,$v]=valid_event($payload);if($errors)json_out(['success'=>false,'errors'=>$errors],422);$s=$pdo->prepare('INSERT INTO events(title,content,duration) VALUES(?,?,?)');$s->execute([$v['title'],$v['content'],$v['duration']]);json_out(['success'=>true,'id'=>(int)$pdo->lastInsertId()],201);}
+if($_SERVER['REQUEST_METHOD']==='DELETE'){$id=$payload['id']??null;if(!is_int($id)||$id<1)json_out(['success'=>false,'error'=>'Некорректный id.'],400);$s=$pdo->prepare('DELETE FROM events WHERE id=?');$s->execute([$id]);if(!$s->rowCount())json_out(['success'=>false,'error'=>'Запись не найдена.'],404);json_out(['success'=>true]);}
+header('Allow: GET, POST, DELETE');json_out(['success'=>false,'error'=>'Метод не поддерживается.'],405);

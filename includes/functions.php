@@ -1,0 +1,15 @@
+<?php
+declare(strict_types=1);
+function e(mixed $v): string { return htmlspecialchars((string)$v, ENT_QUOTES|ENT_SUBSTITUTE, 'UTF-8'); }
+function csrf_token(): string { if(empty($_SESSION['csrf'])) $_SESSION['csrf']=bin2hex(random_bytes(32)); return $_SESSION['csrf']; }
+function csrf_check(): void { $t=$_POST['csrf']??''; if(!is_string($t)||!hash_equals($_SESSION['csrf']??'', $t)){ http_response_code(403); exit('Ошибка CSRF-проверки.'); } }
+function current_user(PDO $pdo): ?array { if(empty($_SESSION['user_id'])) return null; $q=$pdo->prepare('SELECT id,name,email,role FROM users WHERE id=?'); $q->execute([$_SESSION['user_id']]); $u=$q->fetch(); if(!$u){unset($_SESSION['user_id']);return null;} return $u; }
+function require_login(PDO $pdo): array { $u=current_user($pdo); if(!$u){header('Location: login.php');exit;} return $u; }
+function require_admin(PDO $pdo): array { $u=require_login($pdo); if($u['role']!=='admin'){http_response_code(403);exit('Доступ разрешён только администратору.');} return $u; }
+function valid_event(array $data): array { $errors=[]; $title=$data['title']??''; $content=$data['content']??''; $duration=$data['duration']??''; if(!is_string($title)||mb_strlen(trim($title))<3||mb_strlen(trim($title))>120)$errors['title']='Название должно содержать 3–120 символов.'; if(!is_string($content)||mb_strlen(trim($content))<20||mb_strlen(trim($content))>3000)$errors['content']='Описание должно содержать 20–3000 символов.'; if(!is_string($duration)&&!is_int($duration))$errors['duration']='Продолжительность должна быть целым числом.'; elseif(filter_var($duration,FILTER_VALIDATE_INT)===false||(int)$duration<15||(int)$duration>240)$errors['duration']='Укажите целое число от 15 до 240 минут.'; return [$errors,['title'=>is_string($title)?trim($title):'','content'=>is_string($content)?trim($content):'','duration'=>(int)$duration]]; }
+function duration_total(PDO $pdo): int { return (int)$pdo->query('SELECT COALESCE(SUM(duration),0) FROM events')->fetchColumn(); }
+function duration_text(int $minutes): string { return intdiv($minutes,60).' ч '.($minutes%60).' мин'; }
+function page_header(string $title, ?array $user=null): void { ?>
+<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?=e($title)?> — Спортивные встречи</title><link rel="stylesheet" href="assets/styles.css"></head><body><a class="skip" href="#main">К содержимому</a><header><a class="brand" href="index.php">Спортивные встречи</a><nav aria-label="Основная навигация"><a href="index.php">Главная</a><a href="catalog.php">Мероприятия</a><a href="contacts.php">Контакты</a><a href="saved.php">Избранное</a><?php if($user): ?><a href="profile.php">Профиль</a><?php else: ?><a href="login.php">Вход</a><a href="register.php">Регистрация</a><?php endif; ?><?php if($user&&$user['role']==='admin'): ?><a href="admin.php">Управление</a><?php endif; ?></nav></header>
+<?php }
+function page_footer(): void { ?> <footer><p>Спортивные встречи · Учебный проект, вариант 10</p><p><a href="README.md">Инструкция по запуску</a></p></footer></body></html><?php }
